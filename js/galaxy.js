@@ -22,6 +22,11 @@
       scroll stir the fluid; a few slow invisible "stirrers" keep
       it gently alive. Stars sitting on the galaxy's arms turn
       with it and drift back after being pushed.
+   3. Sweeping the pointer across the galaxy pushes it like sand:
+      the fluid's motion builds a displacement field that a
+      spring pulls back to rest, and the shader moves each tiny
+      grain of the galaxy by its own share of it, so the pushed
+      part scatters and then settles back within a few seconds.
 
    Cheap per frame: the heavy noise runs once; each frame is a
    texture lookup plus a few hashes per pixel, a coarse fluid
@@ -45,7 +50,7 @@
 		INC: 0.77,            // the disc is seen at an angle: a flattened oval
 		SPIN: 0.015,          // rad/s, counter-clockwise on screen
 		BREATH: 0.06,         // how much the arms wind/unwind during a turn (rad)
-		BRIGHT: 1.0,
+		BRIGHT: parseFloat(galaxyCanvas.getAttribute("data-bright")) || 1.0,   // per page, e.g. dimmer behind text
 		SEED: 3.7
 	};
 	var W = 0, H = 0, CX = 0, CY = 0, SCALE = 1, REGION_L = 0;
@@ -174,21 +179,23 @@
 		" float frag=smoothstep(.36,.68,fbm(q*3.4+uSeed+4.));",                 // outer parts break into clouds
 		// the great left arm, with a dust lane along its inner edge
 		" vec2 G=near_green(rw,tw);float ge=G.y,gw=.035+.075*ge;",
-		" float lightG=(g2(G.x-.012,gw)+.35*g2(G.x,gw*3.))*smoothstep(0.,.08,ge)*(1.-smoothstep(.82,1.,ge))*mix(1.,frag*1.4,smoothstep(.55,.9,ge));",
+		" float lightG=(g2(G.x-.012,gw)+.55*g2(G.x,gw*3.6))*smoothstep(0.,.08,ge)*(1.-smoothstep(.82,1.,ge))*mix(1.,.55+.8*frag,smoothstep(.55,.9,ge));",
 		" float dustG=g2(G.x+gw*.6,.018+.02*ge)*smoothstep(.03,.12,ge)*(1.-smoothstep(.55,.85,ge))*dash(ge,0.);",
 		" float web=g2(G.x+gw*.6,.07)*smoothstep(.03,.12,ge)*(1.-smoothstep(.5,.8,ge))*.5;",
 		// the right half: three strong dust lanes and a faint outer one, each with stars just outside
 		" float lightR=0.,dustR=0.,fe;vec2 Q;",
 		" float haze=g2(G.x+gw*.6,.06)*smoothstep(.03,.12,ge)*(1.-smoothstep(.55,.85,ge))*.8;",   // soft shadow around the lanes
-		" Q=near_a(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,1.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.3*g2(Q.x-.03,.09+.05*Q.y))*fe*.75;",
-		" Q=near_b(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,2.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.3*g2(Q.x-.03,.09+.05*Q.y))*fe*.7;",
-		" Q=near_c(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,3.))*.9;web+=g2(Q.x,.08)*fe*.9;haze+=g2(Q.x,.05+.02*Q.y)*fe*.9;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.3*g2(Q.x-.03,.09+.05*Q.y))*fe*.55;",
-		" Q=near_d(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.018+.012*Q.y)*fe*(.25+.75*dash(Q.y,4.))*.45;web+=g2(Q.x,.08)*fe*.45;haze+=g2(Q.x,.05+.02*Q.y)*fe*.45;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.3*g2(Q.x-.03,.09+.05*Q.y))*fe*.55*frag*1.3;",
+		" Q=near_a(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,1.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.75;",
+		" Q=near_b(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,2.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.7;",
+		" Q=near_c(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,3.))*.9;web+=g2(Q.x,.08)*fe*.9;haze+=g2(Q.x,.05+.02*Q.y)*fe*.9;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.55;",
+		" Q=near_d(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.018+.012*Q.y)*fe*(.25+.75*dash(Q.y,4.))*.45;web+=g2(Q.x,.08)*fe*.45;haze+=g2(Q.x,.05+.02*Q.y)*fe*.45;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.55*(.5+.8*frag);",
 		" Q=near_top(rw,tw);float lightT=g2(Q.x,.07)*fadeE(Q.y)*frag*1.3;",      // ragged blue fragments on the upper rim
 		" vec2 cb=vec2(cos(.923),sin(.923))*.726;",
 		" float cloudB=1.4*exp(-dot(q-cb,q-cb)/.04)*smoothstep(.35,.65,fbm(q*6.+uSeed+13.));",   // the bright blue cloud below
 		" float arms=(lightG+lightR+lightT)*(.4+clumpy)*grain;",
 		" float kn=smoothstep(.56,.8,fbm(q*15.+uSeed+11.))*clamp(lightG+lightR+lightT+cloudB,0.,1.)*smoothstep(.25,.55,r);",
+		// pink-magenta knots of glowing hydrogen (HII regions), small and sparse, along the arms
+		" float hii=smoothstep(.8,.93,fbm(q*24.+uSeed+61.))*clamp(lightG+lightR+cloudB,0.,1.)*smoothstep(.28,.5,r)*(1.-smoothstep(.92,1.05,r));",
 		// lanes torn into fibres, plus a web of thin filaments branching off them
 		" float fib=ridge(q*12.+uSeed+21.),fib3=ridge(q*26.+uSeed+41.);",
 		// fibrous streaks that follow the spiral flow (log-polar coordinates, so they stay
@@ -222,11 +229,16 @@
 		" float bu=.2549*p.x-.967*p.y,bv=.967*p.x+.2549*p.y;",                  // the bar runs lower-left to upper-right on screen
 		" float bar=exp(-(bu*bu/.07+bv*bv/.008))*(.75+.5*fbm(p*6.+uSeed));",
 		" float lens=exp(-r/.3)*.95*(.8+.5*side);",
-		" float disk=exp(-r/.5)*.36*(.6+.8*clumpy)*(1.-smoothstep(.82,1.02,r))*(.85+.3*side);",   // darker gaps between arms, crisp rim
-		" float halo=exp(-r/.6)*.04;",
+		" float disk=exp(-r/.6)*.5*(.75+.5*clumpy)*(1.-smoothstep(.88,1.08,r))*(.85+.3*side);",   // one continuous blue disc between the arms
+		" float halo=exp(-r/.65)*.09;",
 		" vec3 cream=vec3(1.,.92,.78),white=vec3(.94,.96,1.),blue=vec3(.42,.6,1.),deep=vec3(.25,.45,1.);",
-		" vec3 col=cream*(bulge+bar*.7)+mix(cream,white,smoothstep(.1,.4,r))*lens+mix(white,blue,smoothstep(.25,.8,r))*(disk+arms)",
-		"  +vec3(.6,.78,1.)*pow(kn,1.5)*1.9+vec3(.3,.52,1.)*(cloudB*.9+lightT*.5)*(.2+clumpy)*(.3+.9*vn(q*55.+uSeed))+deep*halo;",
+		// colour by stellar population, kept warm: a golden-orange old core, warm white inner
+		// disc, cyan-blue young arms, blue at the rim
+		" vec3 coreCol=mix(vec3(1.,.78,.46),vec3(1.,.9,.72),smoothstep(0.,.11,r));",
+		" vec3 warmW=vec3(1.,.95,.86);",
+		" vec3 armCol=mix(mix(warmW,vec3(.56,.74,1.),smoothstep(.18,.45,r)),vec3(.34,.5,1.),smoothstep(.55,.95,r));",   // deep blue dominates
+		" vec3 col=coreCol*(bulge+bar*.7)+mix(cream,warmW,smoothstep(.1,.4,r))*lens+armCol*(disk+arms)",
+		"  +vec3(1.,.42,.64)*hii*1.6+vec3(.66,.86,1.)*pow(kn,1.5)*1.8+vec3(.3,.52,1.)*(cloudB*.9+lightT*.5)*(.3+clumpy)*(.55+.6*vn(q*55.+uSeed))+deep*halo;",
 		// myriad unresolved stars, densest where the light is; a few glow red-orange
 		" float dens=clamp(arms*1.4+lens*.35+disk*1.2+cloudB,0.,1.6)*(1.-smoothstep(.95,1.15,r));",
 		" vec2 sg=uv*(2048./2.6),c1=floor(sg),f1=fract(sg)-.5-(vec2(hash(c1+7.7),hash(c1+1.9))-.5)*.6;",
@@ -248,11 +260,11 @@
 		// glow around the thicker dust, and bright stars mixed in among the grains
 		" vec3 absC=mix(vec3(.6,.84,.97),vec3(.74,.93,.86),maroon);",            // brown grains, a few deep maroon ones
 		" col=col*ff+col*(1.-ff)*(1.-shade*vec3(.24,.27,.24))*(1.-pow(dk,.7)*absC);",
-		" col+=mix(vec3(.3,.12,.035),vec3(.16,.035,.045),maroon)*dk*(1.-dk)*1.7*(lens+disk*.8)*(1.-ff);",
+		" col+=mix(vec3(.34,.15,.035),vec3(.16,.035,.045),maroon)*dk*(1.-dk)*1.8*(lens+disk*.8)*(1.-ff);",
 		" col+=vec3(.035,.006,.02)*shade*(lens+disk*.8)*(1.-ff);",
 		" col+=(bh>.66?vec3(1.,.9,.62):bh>.33?vec3(.62,.76,1.):vec3(.95,.96,1.))*bst*.9;",
 		// high contrast and rich colour, like the Hubble rendering
-		" col=pow(1.-exp(-col*1.35),vec3(1.3));",
+		" col=pow(1.-exp(-col*1.35),vec3(1.18));",
 		" float L=dot(col,vec3(.3,.5,.2));",
 		" col=clamp(L+(col-L)*1.3,0.,1.);",
 		" gl_FragColor=vec4(col,1.);",
@@ -263,7 +275,11 @@
 	var SHOW = PRECISION + [
 		"uniform vec2 uRes;uniform float uPx;uniform vec2 uCenter;uniform vec2 uCenterRest;uniform float uScale;uniform float uTime;",
 		"uniform float uAngle,uBreath,uBright,uReveal,uTilt,uInc,uExt;uniform sampler2D uTex;",
+		"uniform sampler2D uDisp;uniform vec2 uDispUV;uniform float uDispMax;",
 		"float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
+		// value noise (declared after hash, which it uses)
+		"float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);",
+		" return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}",
 		// one possible star per grid cell, placed and coloured by a hash
 		"vec3 starLayer(vec2 p,float cell,float chance,float size,float bright){",
 		" vec2 g=p/cell,id=floor(g),f=fract(g)-.5;",
@@ -272,12 +288,20 @@
 		" float d=length(f-o)*cell;",
 		" float tw=.55+.45*sin(uTime*(.8+2.6*hash(id+1.3))+h*43.);",
 		" float k=hash(id+5.2);",
-		" vec3 c=k<.5?vec3(.62,.76,1.):k<.8?vec3(.95,.97,1.):k<.92?vec3(1.,.86,.55):vec3(1.,.5,.22);",
+		" vec3 c=k<.4?vec3(.62,.76,1.):k<.62?vec3(.95,.97,1.):k<.78?vec3(1.,.84,.52):vec3(1.,.52,.2);",   // ~22% orange
 		" return c*(1.-smoothstep(0.,size,d))*tw*bright*(.4+.6*(h-(1.-chance))/chance);",
 		"}",
 		"void main(){",
 		" vec2 fc=vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)/uPx;",
-		" vec2 d=(fc-uCenter)/uScale;",
+		// the pointer pushes the galaxy like sand: a displacement field (from the fluid, relaxing
+		// back to rest) moves each ~1.5px grain (on a grid jittered per 6px block) by its own
+		// random share and sprays it sideways a little, so pushed regions scatter into loose
+		// grains and then settle back
+		" vec2 dsp=(texture2D(uDisp,fc*uDispUV).xy*255.-127.5)/127.5*uDispMax;",
+		" vec2 jc=floor(fc/6.),gid=floor((fc+(vec2(hash(jc+vec2(0.,3.1)),hash(jc+vec2(5.7,0.)))-.5)*3.)/1.5);",
+		" float gr=hash(gid+7.3),gs=hash(gid+vec2(1.7,9.1))-.5;",
+		" vec2 fcg=fc-dsp*(.45+1.1*gr)+vec2(dsp.y,-dsp.x)*gs*1.2;",
+		" vec2 d=(fcg-uCenter)/uScale;",
 		" float ct=cos(uTilt),sn=sin(uTilt);",
 		" vec2 q=vec2(ct*d.x-sn*d.y,sn*d.x+ct*d.y);q.y/=uInc;",
 		" float r=length(q);",
@@ -296,7 +320,18 @@
 		" vec3 glint=starLayer(p*uScale+500.,5.,.16,1.3,1.2)*smoothstep(.25,.6,lum);",
 		" vec2 pn=fc+(uCenter-uCenterRest)*.35;",
 		" vec3 sky=vec3(.008,.012,.03)+starLayer(fc,7.,.07,1.5,.55)+starLayer(pn+31.,13.,.09,2.,.8)+starLayer(pn+77.,29.,.1,2.8,1.);",
-		" vec3 gal=clamp((g*uBright+glint)*m,0.,1.);",
+		// faint far-off amber nebulosity: orange accents in the deep blue space
+		" float neb=vn(fc/260.+3.7)*.65+vn(fc/110.+9.1)*.35;",
+		" sky+=vec3(.085,.036,.01)*smoothstep(.55,.9,neb);",
+		// a small companion galaxy above and to the right, orange-brown with a dust lane and a
+		// faint blue tail, as in the Hubble view; it stays put while the big one turns
+		" vec2 cd=(fcg-uCenter-vec2(.32,-.98)*uScale)/(uScale*.06);",
+		" float ccr=length(cd*vec2(1.,1.25));",
+		" float comp=exp(-ccr*ccr*1.2)*.9+exp(-ccr*2.5)*.35;",
+		" float clane=exp(-pow((cd.y+cd.x*.4)*3.,2.))*(1.-smoothstep(0.,1.6,ccr));",
+		" float ctail=exp(-length((cd-vec2(.15,1.8))*vec2(1.6,.9))*1.4)*.14*smoothstep(-.3,1.5,cd.y);",
+		" vec3 compC=(vec3(1.,.78,.5)*comp*(1.-clane*.65)+vec3(.5,.62,1.)*ctail)*uReveal;",
+		" vec3 gal=clamp((g*uBright+glint)*m+compC,0.,1.);",
 		// screen blend: the galaxy's light adds onto the deep blue sky
 		" vec3 col=1.-(1.-clamp(sky,0.,1.))*(1.-gal);",
 		" col+=(hash(gl_FragCoord.xy+fract(uTime))-.5)/255.;",
@@ -345,9 +380,18 @@
 		gl.enableVertexAttribArray(0);
 		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 		gl.useProgram(showProg);
-		["uRes", "uPx", "uCenter", "uCenterRest", "uScale", "uTime", "uAngle", "uBreath", "uBright", "uReveal", "uTilt", "uInc", "uExt", "uTex"]
+		["uRes", "uPx", "uCenter", "uCenterRest", "uScale", "uTime", "uAngle", "uBreath", "uBright", "uReveal", "uTilt", "uInc", "uExt", "uTex", "uDisp", "uDispUV", "uDispMax"]
 			.forEach(function(n){ U[n] = gl.getUniformLocation(showProg, n); });
 		gl.uniform1i(U.uTex, 0);
+		gl.uniform1i(U.uDisp, 1);
+		dispTex = gl.createTexture();
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_2D, dispTex);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+		gl.activeTexture(gl.TEXTURE0);
 		return true;
 	}
 
@@ -437,6 +481,7 @@
 		gl.uniform1f(U.uTilt, G.TILT);
 		gl.uniform1f(U.uInc, G.INC);
 		gl.uniform1f(U.uExt, G.EXT);
+		uploadDisp();
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 	}
 
@@ -477,6 +522,10 @@
 		u = new Float32Array(n); v = new Float32Array(n);
 		u0 = new Float32Array(n); v0 = new Float32Array(n);
 		pr = new Float32Array(n); dv = new Float32Array(n);
+		dispX = new Float32Array(NX * NY); dispY = new Float32Array(NX * NY);
+		pushX = new Float32Array(NX * NY); pushY = new Float32Array(NX * NY);
+		dispBytes = new Uint8Array(NX * NY * 4);
+		dispDirty = true;
 	}
 
 	// Walls: velocity normal to the border is zero (b = 1 for u, 2 for v)
@@ -557,6 +606,70 @@
 
 	var VISCOSITY = 0.6;   // per second: how quickly stirred motion calms down
 
+	/* ---------- Pushing the galaxy like sand ----------
+	   Only a deliberate pointer sweep pushes the galaxy: the pointer feeds its own
+	   small "push" velocity grid (never the scroll breeze, the ambient stirrers or
+	   the galaxy's own swirl). Every cell keeps how far the galaxy has been pushed
+	   there; a spring pulls it back to rest, so the galaxy recovers within a couple
+	   of seconds and keeps turning. */
+	var dispX, dispY, dispBytes, dispTex = null, dispDirty = false, pushX, pushY;
+	var DISP_RECOVER = 1.7;    // per second: the galaxy settles back within ~2 s
+	var PUSH_FADE = 6;         // per second: how quickly a sweep's push dies out
+	function dispMax(){ return SCALE * 0.35; }
+
+	// Push the galaxy at (x, y) css px with velocity (fx, fy) css px/s
+	function pushSplat(x, y, fx, fy, radiusCells){
+		if (!pushX) return;
+		var ci = x / CELL + 0.5, cj = y / CELL + 0.5, r2 = radiusCells * radiusCells;
+		var i0 = Math.max(1, Math.floor(ci - radiusCells)), i1 = Math.min(NX, Math.ceil(ci + radiusCells));
+		var j0 = Math.max(1, Math.floor(cj - radiusCells)), j1 = Math.min(NY, Math.ceil(cj + radiusCells));
+		for (var j = j0; j <= j1; j++){
+			for (var i = i0; i <= i1; i++){
+				var dx = i - ci, dy = j - cj, d2 = dx * dx + dy * dy;
+				if (d2 > r2) continue;
+				var w = Math.exp(-d2 / (r2 * 0.35)), k = (i - 1) + NX * (j - 1);
+				pushX[k] += fx * w;
+				pushY[k] += fy * w;
+			}
+		}
+	}
+
+	function stepDisp(dt){
+		var relax = Math.exp(-DISP_RECOVER * dt), fade = Math.exp(-PUSH_FADE * dt), max = dispMax(), any = false;
+		for (var j = 0; j < NY; j++){
+			for (var i = 0; i < NX; i++){
+				var k = i + NX * j;
+				var x = (dispX[k] + pushX[k] * dt) * relax;
+				var y = (dispY[k] + pushY[k] * dt) * relax;
+				pushX[k] *= fade; pushY[k] *= fade;
+				var len = Math.sqrt(x * x + y * y);
+				if (len > max){ x *= max / len; y *= max / len; }
+				dispX[k] = x; dispY[k] = y;
+				if (len > 0.3) any = true;
+			}
+		}
+		dispDirty = dispDirty || any;
+	}
+
+	function uploadDisp(){
+		if (!dispTex || !dispX) return;
+		if (dispDirty){
+			var max = dispMax();
+			for (var k = 0; k < NX * NY; k++){
+				dispBytes[k * 4] = Math.max(0, Math.min(255, Math.round(127.5 + dispX[k] / max * 127.5)));
+				dispBytes[k * 4 + 1] = Math.max(0, Math.min(255, Math.round(127.5 + dispY[k] / max * 127.5)));
+			}
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, dispTex);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, NX, NY, 0, gl.RGBA, gl.UNSIGNED_BYTE, dispBytes);
+			gl.activeTexture(gl.TEXTURE0);
+			dispDirty = false;
+		}
+		gl.uniform1i(U.uDisp, 1);
+		gl.uniform2f(U.uDispUV, 1 / (NX * CELL), 1 / (NY * CELL));
+		gl.uniform1f(U.uDispMax, dispMax());
+	}
+
 	function stepFluid(dt){
 		var t;
 		t = u0; u0 = u; u = t;
@@ -565,7 +678,32 @@
 		advect(2, v, v0, u0, v0, dt);
 		var damp = Math.exp(-VISCOSITY * dt);
 		for (var k = 0; k < u.length; k++){ u[k] *= damp; v[k] *= damp; }
+		swirl(dt);
 		project();
+	}
+
+	// The turning galaxy drags the fluid around it (like a spinning disc in a viscous
+	// fluid): inside the disc the flow is nudged toward a counter-clockwise rotation,
+	// and the pull fades away outside it, so nearby stars are slowly carried along.
+	var SWIRL_GAIN = 2.5;     // flow speed relative to the disc's own rim speed
+	var SWIRL_COUPLE = 0.8;   // per second: how strongly the flow is pulled into step
+	function swirl(dt){
+		var cx = centerX(), cy = centerY(), R = SCALE * 1.05, k = SWIRL_COUPLE * dt;
+		for (var j = 1; j <= NY; j++){
+			for (var i = 1; i <= NX; i++){
+				var dx = (i - 0.5) * CELL - cx, dy = (j - 0.5) * CELL - cy;
+				var r = Math.sqrt(dx * dx + dy * dy);
+				if (r < 1) continue;
+				var reach = r < R ? 1 : Math.exp(-(r - R) / (R * 0.9));
+				if (reach < 0.02) continue;
+				var tx = dy / r, ty = -dx / r;                   // counter-clockwise on screen (y down)
+				var target = G.SPIN * Math.min(r, R) * SWIRL_GAIN * reach / CELL;   // cells/s
+				var f = IX(i, j), along = u[f] * tx + v[f] * ty;
+				var dv = (target - along) * k * reach;
+				u[f] += dv * tx;
+				v[f] += dv * ty;
+			}
+		}
 	}
 
 	// Fluid velocity at a css-px point, in css px/s (bilinear)
@@ -684,7 +822,7 @@
 				s.alpha = rand(0.35, 0.8);
 			} else {
 				s.x = rand(0, W); s.y = rand(0, H);
-				s.sprite = pick < 0.42 ? "blue" : pick < 0.68 ? "white" : pick < 0.86 ? "gold" : "orange";
+				s.sprite = pick < 0.36 ? "blue" : pick < 0.58 ? "white" : pick < 0.76 ? "gold" : "orange";   // ~24% orange
 				s.size = rand(1, 3.2);
 				s.alpha = rand(0.25, 0.8);
 			}
@@ -774,6 +912,7 @@
 
 	/* ---------- Interaction ---------- */
 	var pointer = {x: 0, y: 0, has: false};
+	var PUSH_GAIN = 9;         // how hard a mouse sweep pushes the galaxy
 	window.addEventListener("pointermove", function(e){
 		if (pointer.has){
 			var dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
@@ -782,6 +921,10 @@
 			if (len > 0){
 				var k = Math.min(len, 40) / len * 3;
 				splat(e.clientX, e.clientY, dx * k, dy * k, 3.5);
+				if (e.pointerType === "mouse" || e.pointerType === "pen"){
+					var kp = Math.min(len, 40) / len * PUSH_GAIN;
+					pushSplat(e.clientX, e.clientY, dx * kp, dy * kp, 3.5);
+				}
 			}
 		}
 		pointer.x = e.clientX; pointer.y = e.clientY; pointer.has = true;
@@ -823,6 +966,7 @@
 		shift.x += (shift.tx - shift.x) * Math.min(1, dt * 1.5);
 		stir(clock, dt);
 		stepFluid(dt);
+		stepDisp(dt);
 		moveStars(dt);
 		drawStars(clock);
 		if (gl && frame % 2 === 0) drawGalaxy(clock);   // the galaxy only needs 30 fps
