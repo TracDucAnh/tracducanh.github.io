@@ -90,7 +90,7 @@
 			border:1px solid #eee;
 			border-radius:8px;
 			overflow:hidden;
-			background:#fff;
+			background:rgba(255,255,255,0.6);
 			box-shadow:0 2px 6px rgba(0,0,0,0.04);
 			transition:.3s;
 			display:flex;
@@ -208,7 +208,62 @@
 			gap:10px;
 			margin-bottom:16px;
 		}
-		.theme-toggle-label{font-size:13px;color:rgba(0,0,0,0.5);}
+		.theme-toggle-label{font-size:13px;color:rgba(0,0,0,0.5);min-width:78px;text-align:left;}
+		/* ---------- Galaxy view: fades the content away, keeps the sidebar ---------- */
+		#colorlib-main{transition:opacity .7s ease, visibility .7s;}
+		body.galaxy-view #colorlib-main{
+			opacity:0;
+			visibility:hidden;
+			pointer-events:none;
+		}
+		.galaxy-info{
+			position:fixed;
+			right:28px;
+			bottom:28px;
+			z-index:5;
+			width:290px;
+			padding:16px 18px 14px;
+			border-radius:10px;
+			background:rgba(6,10,24,0.5);
+			border:1px solid rgba(160,190,255,0.16);
+			color:#dfe6f5;
+			opacity:0;
+			visibility:hidden;
+			transform:translateY(12px);
+			transition:opacity .7s ease .25s, transform .7s ease .25s, visibility .7s;
+		}
+		body.galaxy-view .galaxy-info{opacity:1;visibility:visible;transform:none;}
+		.galaxy-info .galaxy-info-kicker{
+			display:block;
+			font-size:10px;
+			letter-spacing:.26em;
+			text-transform:uppercase;
+			color:#9fc0ff !important;
+		}
+		.galaxy-info .galaxy-info-title{
+			margin:2px 0 6px;
+			font-size:22px;
+			font-weight:700;
+			letter-spacing:.02em;
+			color:#fff !important;
+		}
+		.galaxy-info .galaxy-info-text{
+			margin:0 0 8px;
+			font-size:12.5px;
+			line-height:1.6;
+			color:rgba(223,230,245,0.86) !important;
+		}
+		.galaxy-info .galaxy-info-note{
+			margin:0;
+			font-size:11px;
+			line-height:1.5;
+			font-style:italic;
+			color:rgba(223,230,245,0.55) !important;
+		}
+		.galaxy-info .galaxy-info-note a{color:#ffd98a !important;}
+		@media screen and (max-width:768px){
+			.galaxy-info{left:16px;right:16px;bottom:16px;width:auto;}
+		}
 		#colorlib-aside .colorlib-footer ul li a{color:rgba(0,0,0,0.3) !important;}
 		#colorlib-aside .colorlib-footer ul li a:hover{color:#2c98f0 !important;}
 		.footer-icon{
@@ -289,7 +344,7 @@
 		body.dark-mode .theme-switch .slider{background-color:#3a3f4a;}
 		body.dark-mode .footer-icon{color:rgba(255,255,255,0.4);}
 		body.dark-mode .blog-card{
-			background:#1b1e24;
+			background:rgba(27,30,40,0.55);
 			border-color:#2a2e37;
 		}
 		body.dark-mode .blog-card-img{
@@ -307,51 +362,38 @@
 		body.dark-mode #colorlib-aside .colorlib-footer ul li a{color:rgba(255,255,255,0.5) !important;}
 		body.dark-mode #colorlib-aside .colorlib-footer ul li a:hover{color:#5aaef8 !important;}
 
-		/* ---------- Sitewide background image + readability lining ---------- */
-		body::before{
-			content:"";
+		/* ---------- Sitewide living galaxy background (js/galaxy.js) ---------- */
+		body{background:#04060f;}
+		.ph-sky{
 			position:fixed;
 			inset:0;
-			z-index:-1;
-			background-image:
-				linear-gradient(rgba(255,255,255,0.5), rgba(255,255,255,0.5)),
-				url('images/background_url.jpg');
-			background-size:cover;
-			background-position:center;
-			background-repeat:no-repeat;
-			background-attachment:fixed;
-			filter:blur(3px);
-			transform:scale(1.04); /* hides the blurred edges from view */
+			width:100%;
+			height:100%;
+			z-index:-2;
 			pointer-events:none;
-		}
-		body.dark-mode::before{
-			background-image:
-				linear-gradient(rgba(15,17,21,0.6), rgba(15,17,21,0.6)),
-				url('images/background_url.jpg');
+			display:block;
 		}
 
-		/* Sidebar becomes a translucent "lining" panel instead of solid,
-		   so a hint of the backdrop still shows through it */
+		/* Sidebar is a translucent "lining" panel so a hint of the galaxy shows
+		   through. No backdrop blur: over an animated sky it would be
+		   recomputed every frame. */
 		#colorlib-aside{
-			background:rgba(242,243,247,0.86) !important;
-			-webkit-backdrop-filter:blur(10px);
-			backdrop-filter:blur(10px);
+			background:rgba(242,243,247,0.7) !important;
 		}
 		body.dark-mode #colorlib-aside{
-			background:rgba(27,30,36,0.86) !important;
-			-webkit-backdrop-filter:blur(10px);
-			backdrop-filter:blur(10px);
+			background:rgba(20,24,34,0.62) !important;
 		}
 
 		/* Each content block sits on its own readable "card" over the backdrop */
 		.about-desc{
-			background:rgba(255,255,255,0.92);
+			background:rgba(255,255,255,0.74);
 			border-radius:12px;
 			padding:30px 34px;
 			box-shadow:0 6px 24px rgba(20,20,25,0.06);
 		}
 		body.dark-mode .about-desc{
-			background:rgba(27,30,36,0.92);
+			background:rgba(16,20,30,0.68);
+			text-shadow:0 1px 3px rgba(0,0,0,0.55);   /* keeps text crisp over bright parts of the galaxy */
 			box-shadow:0 6px 24px rgba(0,0,0,0.3);
 		}
 		@media screen and (max-width:768px){
@@ -361,6 +403,9 @@
 
 	</head>
 	<body>
+	<!-- Living galaxy background (js/galaxy.js); centred in the area right of the sidebar -->
+	<canvas class="ph-sky" id="ph-galaxy" data-inset-el="#colorlib-aside" aria-hidden="true"></canvas>
+	<canvas class="ph-sky" id="ph-stars" aria-hidden="true"></canvas>
 	<div id="colorlib-page">
 		<div class="container-wrap">
 		<a href="#" class="js-colorlib-nav-toggle colorlib-nav-toggle" data-toggle="collapse" data-target="#navbar" aria-expanded="false" aria-controls="navbar"><i></i></a>
@@ -390,6 +435,13 @@
 						<span class="slider"></span>
 					</label>
 					<span class="theme-toggle-label" id="theme-toggle-label">Light mode</span>
+				</div>
+				<div class="theme-toggle-wrap">
+					<label class="theme-switch">
+						<input type="checkbox" id="galaxy-toggle" aria-label="Galaxy view: hide the page content and show the whole galaxy">
+						<span class="slider"></span>
+					</label>
+					<span class="theme-toggle-label" id="galaxy-toggle-label">Galaxy view</span>
 				</div>
 				<p><small>&copy; <!-- Link back to Colorlib can't be removed. Template is licensed under CC BY 3.0. -->
 Copyright &copy;<script>document.write(new Date().getFullYear());</script> All rights reserved
@@ -700,6 +752,29 @@ Copyright &copy;<script>document.write(new Date().getFullYear());</script> All r
 
 	<!-- MAIN JS -->
 	<script src="js/main.js"></script>
+	<script src="js/galaxy.js"></script>
+
+	<!-- Shown in galaxy view: about the galaxy in the background -->
+	<aside class="galaxy-info" id="galaxy-info" aria-hidden="true" aria-labelledby="galaxy-info-title">
+		<span class="galaxy-info-kicker">Barred spiral &middot; Delphinus</span>
+		<h2 class="galaxy-info-title" id="galaxy-info-title">NGC 6956</h2>
+		<p class="galaxy-info-text">About 214 million light-years away. Discovered by William Herschel in 1784; Hubble later studied its Cepheid stars to measure cosmic distances.</p>
+		<p class="galaxy-info-note">This sky is generated in code, modelled on Hubble&rsquo;s portrait. <a href="https://science.nasa.gov/missions/hubble/hubble-captures-majestic-barred-spiral" target="_blank" rel="noopener">See the real one&nbsp;&#8599;</a></p>
+	</aside>
+
+	<!-- Galaxy view toggle: off on every visit -->
+	<script>
+	(function(){
+		var toggle = document.getElementById('galaxy-toggle');
+		var info = document.getElementById('galaxy-info');
+		if (!toggle) return;
+		toggle.checked = false;   // browsers may restore a checked box on back/forward
+		toggle.addEventListener('change', function(){
+			document.body.classList.toggle('galaxy-view', toggle.checked);
+			if (info) info.setAttribute('aria-hidden', toggle.checked ? 'false' : 'true');
+		});
+	})();
+	</script>
 
 	<!-- Dark mode toggle -->
 	<script>

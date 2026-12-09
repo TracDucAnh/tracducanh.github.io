@@ -18,6 +18,10 @@
 	</head>
 	<body class="is-intro">
 
+	<!-- Living galaxy background (js/galaxy.js) -->
+	<canvas class="ph-sky" id="ph-galaxy" aria-hidden="true"></canvas>
+	<canvas class="ph-sky" id="ph-stars" aria-hidden="true"></canvas>
+
 	<!-- Intro loader: an aperture opening, like a shutter about to fire -->
 	<div class="ph-intro-loader" id="ph-intro-loader" aria-hidden="true">
 		<svg class="ph-aperture" viewBox="-24 -24 48 48" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
@@ -46,6 +50,12 @@
 			<h1 class="ph-name">Anh Trac Duc Dinh</h1>
 			<p class="ph-intro">An amateur with an old digital camera, quietly collecting the light of the places I pass through.</p>
 		</section>
+
+		<!-- Place index (filled by js/photography.js) -->
+		<nav class="ph-places" id="ph-places" aria-label="Places"></nav>
+
+		<!-- Galleries (filled by js/photography.js) -->
+		<div id="ph-albums"></div>
 
 		<!-- The camera -->
 		<section class="ph-camera" aria-labelledby="camera-title">
@@ -104,12 +114,6 @@
 				</div>
 			</div>
 		</section>
-
-		<!-- Place index (filled by js/photography.js) -->
-		<nav class="ph-places" id="ph-places" aria-label="Places"></nav>
-
-		<!-- Galleries (filled by js/photography.js) -->
-		<div id="ph-albums"></div>
 	</main>
 
 	<footer class="ph-footer">
@@ -142,5 +146,6 @@
 	<div class="ph-toast" id="ph-toast" role="status" aria-live="polite">© Anh Trac Duc Dinh — all rights reserved</div>
 
 	<script src="js/photography.js"></script>
+	<script src="js/galaxy.js"></script>
 	</body>
 </html>

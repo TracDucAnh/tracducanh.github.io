@@ -15,7 +15,7 @@ var PHOTO_CACHE = "ph-photos-v1";
 var PAGE_CACHE = "ph-page-v1";
 var KEEP = [PHOTO_CACHE, PAGE_CACHE];
 
-var PAGE_FILES = /\/(photography\.html|css\/photography\.css|js\/photography\.js|images\/about\.jpg)$/;
+var PAGE_FILES = /\/(photography\.html|css\/photography\.css|js\/photography\.js|js\/galaxy\.js|images\/about\.jpg)$/;
 var PHOTO_FILES = /\/photography\/.+\.(jpe?g|png|webp)$/i;
 
 self.addEventListener("install", function(){
