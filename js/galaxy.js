@@ -1,38 +1,38 @@
 /* =========================================================
-   Living galaxy background — a barred spiral modelled on
-   NGC 6956, generated entirely in code (no images).
+   Living galaxy background — NGC 6956, built from the pixels of
+   the Hubble image (NASA, ESA, D. Jones / UC Santa Cruz;
+   processing G. Kober), each pixel treated as a particle.
+   The earlier fully procedural version is kept in
+   js/galaxy-procedural-backup.js.
 
    Two fixed canvases behind the page:
-   1. #ph-galaxy — WebGL, in two passes:
-      a) once, at load: a "portrait" shader paints the galaxy
-         face-on into a 2048² texture — cream bulge and bar,
-         tightly wound arms with fibrous red-brown dust lanes,
-         thousands of unresolved stars, blue star-forming knots,
-         and outer arms breaking into patchy blue clouds. All of
-         it from layered value noise, ridged noise and hashes.
-      b) every other frame: the texture is turned slowly
-         counter-clockwise (the way its trailing arms spin),
-         seen at an angle, its core breathing a little extra
-         twist; white-gold glints twinkle along the arms, over a
-         deep blue sky of tiny twinkling stars.
+   1. #ph-galaxy — WebGL. images/ngc6956-particles.webp holds the
+      galaxy's particles only: the sky was subtracted, everything
+      outside the galaxy's body (dark sky, field stars) removed to
+      black, the bright foreground stars on it painted out. Every
+      other frame the shader turns these particles in the disc's
+      own tilted plane (counter-clockwise, the way its trailing
+      arms spin) and projects them back as Hubble saw them; the
+      shape morphs a little during a turn and returns exactly
+      after a full one. White-gold glints twinkle on the arms,
+      over a deep blue sky of tiny twinkling stars and faint
+      amber nebulosity, with a small companion galaxy above.
    2. #ph-stars — ~1500 points of light carried by a small
       incompressible Navier–Stokes fluid (Jos Stam's "stable
       fluids": semi-Lagrangian advection + pressure projection +
       viscous damping) on a coarse grid. The pointer and page
-      scroll stir the fluid; a few slow invisible "stirrers" keep
-      it gently alive. Stars sitting on the galaxy's arms turn
-      with it and drift back after being pushed.
-   3. Sweeping the pointer across the galaxy pushes it like sand:
-      the fluid's motion builds a displacement field that a
-      spring pulls back to rest, and the shader moves each tiny
-      grain of the galaxy by its own share of it, so the pushed
-      part scatters and then settles back within a few seconds.
+      scroll stir the fluid; slow invisible "stirrers" keep it
+      alive; the turning galaxy drags the flow around it.
+   3. Sweeping the mouse across the galaxy pushes it like sand:
+      a push field fed only by the mouse builds a displacement
+      that a spring pulls back to rest, and the shader moves each
+      tiny grain by its own share of it, so the pushed part
+      scatters and settles back within a few seconds.
 
-   Cheap per frame: the heavy noise runs once; each frame is a
-   texture lookup plus a few hashes per pixel, a coarse fluid
-   grid (~64 cells wide) and one sprite draw per star. Pauses
-   while the photo viewer is open or the tab is hidden; with
-   "reduce motion" it renders one still frame.
+   Cheap per frame: a texture lookup plus a few hashes per pixel,
+   a coarse fluid grid (~64 cells wide) and one sprite draw per
+   star. Pauses while the photo viewer is open or the tab is
+   hidden; with "reduce motion" it renders one still frame.
    ========================================================= */
 
 (function(){
@@ -45,10 +45,12 @@
 	var reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 	var G = {
-		EXT: 1.25,            // the portrait texture spans ±EXT galaxy radii
+		EXT: 1.25,            // (procedural portrait only, see the backup)
+		SRC: galaxyCanvas.getAttribute("data-src") || "images/ngc6956-particles.webp",
+		UV_PER_RADIUS: 0.4311, // one galaxy radius in the photo, as a fraction of its width
 		TILT: -0.5411,        // the oval's long axis runs 31° down to the right
 		INC: 0.77,            // the disc is seen at an angle: a flattened oval
-		SPIN: 0.015,          // rad/s, counter-clockwise on screen
+		SPIN: 0.006,          // rad/s, counter-clockwise on screen (one turn ≈ 17 min)
 		BREATH: 0.06,         // how much the arms wind/unwind during a turn (rad)
 		BRIGHT: parseFloat(galaxyCanvas.getAttribute("data-bright")) || 1.0,   // per page, e.g. dimmer behind text
 		SEED: 3.7
@@ -101,23 +103,6 @@
 		top: [[4.456,0.974],[4.676,1.032],[4.892,1.062],[5.102,1.055]]
 	};
 
-	function f(x){ return (+x).toFixed(4); }
-	// GLSL for each curve: its radius at an (unwrapped) angle, and the nearest
-	// point of it along the radial line through a pixel: vec2(r - rc, position 0..1)
-	function curveGLSL(name, P){
-		var t0 = P[0][0], t1 = P[P.length - 1][0];
-		var s = "float cr_" + name + "(float t){if(t<" + f(t0) + "||t>" + f(t1) + ")return -1.;";
-		for (var i = 0; i < P.length - 1; i++){
-			s += "if(t<=" + f(P[i + 1][0]) + ")return mix(" + f(P[i][1]) + "," + f(P[i + 1][1]) + ",(t-" + f(P[i][0]) + ")/" + f(P[i + 1][0] - P[i][0]) + ");";
-		}
-		s += "return -1.;}\n";
-		s += "vec2 near_" + name + "(float r,float th){vec2 b=vec2(9.,0.);float t,rc;";
-		for (var k = 0; k < 2; k++){
-			s += "t=th+" + f(6.2832 * k) + ";rc=cr_" + name + "(t);if(rc>0.&&abs(r-rc)<abs(b.x))b=vec2(r-rc,(t-" + f(t0) + ")/" + f(t1 - t0) + ");";
-		}
-		return s + "return b;}";
-	}
-	var CURVE_GLSL = Object.keys(CURVES).map(function(k){ return curveGLSL(k, CURVES[k]); }).join("\n");
 	function curveRadius(P, t){
 		if (t < P[0][0] || t > P[P.length - 1][0]) return -1;
 		for (var i = 0; i < P.length - 1; i++){
@@ -127,155 +112,13 @@
 	}
 
 	var PRECISION = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
-	var NOISE = [
-		"float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
-		"float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);",
-		" return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}",
-		"vec2 octave(vec2 p){return vec2(1.6*p.x+1.2*p.y+17.1,-1.2*p.x+1.6*p.y+9.2);}",
-		"float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*vn(p);p=octave(p);a*=.5;}return v/.96875;}",
-		// ridged noise: bright thin crests, used for fibrous dust
-		"float ridge(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){float n=1.-abs(2.*vn(p)-1.);v+=a*n*n;p=octave(p);a*=.5;}return v/.9375;}"
-	].join("\n");
-
 	var VERT = "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}";
-
-	// (a) the face-on portrait, rendered once into a texture
-	var GEN = PRECISION + [
-		"uniform float uN,uSeed,uExt;",
-		NOISE,
-		CURVE_GLSL,
-		"float g2(float x,float w){return exp(-(x*x)/(w*w));}",
-		"float fadeE(float e){return smoothstep(0.,.12,e)*(1.-smoothstep(.85,1.,e));}",
-		// dust lanes are never continuous: each breaks into short segments with gaps
-		"float dash(float e,float k){return smoothstep(.3,.52,vn(vec2(e*16.+k*7.3,k*3.1+uSeed)));}",
-		// Dust is made of particles, not smeared colour: one possible clump per cell, irregular,
-		// stretched along the spiral (t) so neighbours merge into chains, mottled inside. E (0..1)
-		// says how likely dust is here; a clump appears only where E beats its own threshold.
-		"vec2 knots(vec2 x,float cell,float E,float seed,vec2 t){",
-		" vec2 n=vec2(-t.y,t.x),g=x/cell,i0=floor(g);float m=0.,mw=0.,aw=1e-4;",
-		" float wob=1.+.75*(vn(g*4.3+vec2(seed,-seed))-.5),mott=.5+.65*vn(g*9.1+vec2(-seed,seed));",
-		" for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){",
-		"  vec2 c=i0+vec2(float(i),float(j));",
-		"  float h=hash(c+seed),h2=hash(c+seed+3.3),h3=hash(c+seed+7.1),h4=hash(c+seed+11.9);",
-		"  vec2 dv=g-(c+vec2(h,h2));",
-		"  float d=length(vec2(dot(dv,t)/2.8,dot(dv,n)))*wob;",           // stretched into feather barbs
-		"  float rad=.16+.55*h3*h3;",
-		"  float a=(1.-smoothstep(rad*.25,rad*1.08,d))*(.4+.55*h)*smoothstep(h4-.08,h4+.08,E);",
-		"  m=1.-(1.-m)*(1.-a*mott);",
-		"  float mar=step(.93,hash(c+seed+19.3));mw+=a*mar;aw+=a;",          // a few clumps are deep maroon
-		" }",
-		" return vec2(m,mw/aw);",
-		"}",
-		"void main(){",
-		" vec2 uv=gl_FragCoord.xy/uN;",
-		" vec2 p=(uv-.5)*2.*uExt;",
-		" float r=length(p);",
-		// a light domain warp keeps the traced curves from looking drawn
-		" vec2 w=vec2(fbm(p*2.+uSeed),fbm(p*2.+uSeed+5.2))-.5;",
-		" vec2 q=p+w*.09;",
-		" float rw=length(q),tw=atan(q.y,q.x);if(tw<0.)tw+=6.2832;",
-		" float side=smoothstep(-.35,.45,dot(p,vec2(.7884,-.6152))/(r+.05));",  // 0 = left half, 1 = right half (as first seen)
-		" float clumpy=fbm(q*7.+uSeed+2.),grain=.75+.5*vn(q*42.+uSeed);",
-		" float frag=smoothstep(.36,.68,fbm(q*3.4+uSeed+4.));",                 // outer parts break into clouds
-		// the great left arm, with a dust lane along its inner edge
-		" vec2 G=near_green(rw,tw);float ge=G.y,gw=.035+.075*ge;",
-		" float lightG=(g2(G.x-.012,gw)+.55*g2(G.x,gw*3.6))*smoothstep(0.,.08,ge)*(1.-smoothstep(.82,1.,ge))*mix(1.,.55+.8*frag,smoothstep(.55,.9,ge));",
-		" float dustG=g2(G.x+gw*.6,.018+.02*ge)*smoothstep(.03,.12,ge)*(1.-smoothstep(.55,.85,ge))*dash(ge,0.);",
-		" float web=g2(G.x+gw*.6,.07)*smoothstep(.03,.12,ge)*(1.-smoothstep(.5,.8,ge))*.5;",
-		// the right half: three strong dust lanes and a faint outer one, each with stars just outside
-		" float lightR=0.,dustR=0.,fe;vec2 Q;",
-		" float haze=g2(G.x+gw*.6,.06)*smoothstep(.03,.12,ge)*(1.-smoothstep(.55,.85,ge))*.8;",   // soft shadow around the lanes
-		" Q=near_a(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,1.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.75;",
-		" Q=near_b(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,2.));web+=g2(Q.x,.08)*fe;haze+=g2(Q.x,.05+.02*Q.y)*fe;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.7;",
-		" Q=near_c(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.022+.016*Q.y)*fe*(.25+.75*dash(Q.y,3.))*.9;web+=g2(Q.x,.08)*fe*.9;haze+=g2(Q.x,.05+.02*Q.y)*fe*.9;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.55;",
-		" Q=near_d(rw,tw);fe=fadeE(Q.y);dustR+=g2(Q.x,.018+.012*Q.y)*fe*(.25+.75*dash(Q.y,4.))*.45;web+=g2(Q.x,.08)*fe*.45;haze+=g2(Q.x,.05+.02*Q.y)*fe*.45;lightR+=(g2(Q.x-.035,.03+.025*Q.y)+.5*g2(Q.x-.03,.12+.06*Q.y))*fe*.55*(.5+.8*frag);",
-		" Q=near_top(rw,tw);float lightT=g2(Q.x,.07)*fadeE(Q.y)*frag*1.3;",      // ragged blue fragments on the upper rim
-		" vec2 cb=vec2(cos(.923),sin(.923))*.726;",
-		" float cloudB=1.4*exp(-dot(q-cb,q-cb)/.04)*smoothstep(.35,.65,fbm(q*6.+uSeed+13.));",   // the bright blue cloud below
-		" float arms=(lightG+lightR+lightT)*(.4+clumpy)*grain;",
-		" float kn=smoothstep(.56,.8,fbm(q*15.+uSeed+11.))*clamp(lightG+lightR+lightT+cloudB,0.,1.)*smoothstep(.25,.55,r);",
-		// pink-magenta knots of glowing hydrogen (HII regions), small and sparse, along the arms
-		" float hii=smoothstep(.8,.93,fbm(q*24.+uSeed+61.))*clamp(lightG+lightR+cloudB,0.,1.)*smoothstep(.28,.5,r)*(1.-smoothstep(.92,1.05,r));",
-		// lanes torn into fibres, plus a web of thin filaments branching off them
-		" float fib=ridge(q*12.+uSeed+21.),fib3=ridge(q*26.+uSeed+41.);",
-		// fibrous streaks that follow the spiral flow (log-polar coordinates, so they stay
-		// parallel to the arms), broken into dashes; blended across the angle seam
-		" float lrr=log(max(rw,.03)),across=tw-lrr/.3,blend=tw/6.2832;",
-		" float sA=pow(1.-abs(2.*vn(vec2(across*4.,lrr*7.+uSeed))-1.),2.5);",
-		" float sB=pow(1.-abs(2.*vn(vec2((across-6.2832)*4.,lrr*7.+uSeed))-1.),2.5);",
-		" float sgap=mix(smoothstep(.38,.6,vn(vec2(across*2.2+11.,lrr*16.+uSeed))),smoothstep(.38,.6,vn(vec2((across-6.2832)*2.2+11.,lrr*16.+uSeed))),blend);",
-		" float streaks=smoothstep(.5,.85,mix(sA,sB,blend))*sgap*smoothstep(.14,.24,r)*(1.-smoothstep(.62,.85,r))*(.55+.6*side)*(.4+.9*fib3);",
-		// where dust may be: the traced lanes, the flow-aligned streaks, a little web around them
-		// fishbone: many short side-filaments leaving the lanes, leaning with the rotation
-		" float acr2=tw-lrr/2.2;",
-		" float spA=pow(1.-abs(2.*vn(vec2(acr2*16.,lrr*2.5+uSeed+70.))-1.),4.),spB=pow(1.-abs(2.*vn(vec2((acr2-6.2832)*16.,lrr*2.5+uSeed+70.))-1.),4.);",
-		" float spurs=smoothstep(.5,.82,mix(spA,spB,blend))*smoothstep(.45,.65,vn(vec2(acr2*4.+5.,lrr*14.+uSeed)))*clamp(web*2.,0.,1.)*smoothstep(.1,.2,r)*(1.-smoothstep(.62,.8,r))*(.5+.7*side);",
-		// fine spiral filaments wrapping the bulge
-		" float acr3=tw-lrr/.9;",
-		" float cfA=pow(1.-abs(2.*vn(vec2(acr3*14.,lrr*4.+uSeed+90.))-1.),4.),cfB=pow(1.-abs(2.*vn(vec2((acr3-6.2832)*14.,lrr*4.+uSeed+90.))-1.),4.);",
-		" float coreFil=smoothstep(.5,.85,mix(cfA,cfB,blend))*smoothstep(.42,.62,vn(vec2(acr3*5.+9.,lrr*10.+uSeed)))*smoothstep(.07,.12,r)*(1.-smoothstep(.3,.42,r));",
-		// the right half's lanes are thicker and denser
-		" float E0=clamp(((dustG*.85+dustR)*1.3+streaks*.8+spurs+coreFil*.8+clamp(web,0.,1.)*.1)*(.8+.4*side),0.,1.),E=smoothstep(.2,.92,E0);",
-		" vec2 rr=q/max(rw,1e-4),tt=normalize(vec2(-rr.y+.3*rr.x,rr.x+.3*rr.y));",   // local spiral direction
-		// barbs fan out at varying angles, like a feather, instead of all running parallel
-		" float jit=(vn(q*7.+uSeed+33.)-.5)*.9;tt=vec2(tt.x*cos(jit)-tt.y*sin(jit),tt.x*sin(jit)+tt.y*cos(jit));",
-		// the dust itself: clumps at two sizes, tied together by thin threads
-		" vec2 K0=knots(q,.0055,E,uSeed+3.,tt),K1=knots(q,.009,E*.9,uSeed+1.,tt),K2=knots(q,.02,E*.7,uSeed+2.,tt);",
-		" float k0=K0.x,k1=K1.x,k2=K2.x,maroon=(K0.y*k0+K1.y*k1+K2.y*k2)/(k0+k1+k2+1e-4);",
-		" float thr=smoothstep(.8,.95,ridge(q*36.+uSeed+51.))*E*.7;",
-		" float dust=1.-(1.-k0*.5)*(1.-k1)*(1.-k2*.55)*(1.-thr)+E0*.03;",
-		" float shade=clamp(haze*.8+web*.25,0.,1.);",                          // broad, soft dimming beneath the particles
-		" float bulge=exp(-r/.04)*1.8+exp(-r/.12)*.6;",
-		" float bu=.2549*p.x-.967*p.y,bv=.967*p.x+.2549*p.y;",                  // the bar runs lower-left to upper-right on screen
-		" float bar=exp(-(bu*bu/.07+bv*bv/.008))*(.75+.5*fbm(p*6.+uSeed));",
-		" float lens=exp(-r/.3)*.95*(.8+.5*side);",
-		" float disk=exp(-r/.6)*.5*(.75+.5*clumpy)*(1.-smoothstep(.88,1.08,r))*(.85+.3*side);",   // one continuous blue disc between the arms
-		" float halo=exp(-r/.65)*.09;",
-		" vec3 cream=vec3(1.,.92,.78),white=vec3(.94,.96,1.),blue=vec3(.42,.6,1.),deep=vec3(.25,.45,1.);",
-		// colour by stellar population, kept warm: a golden-orange old core, warm white inner
-		// disc, cyan-blue young arms, blue at the rim
-		" vec3 coreCol=mix(vec3(1.,.78,.46),vec3(1.,.9,.72),smoothstep(0.,.11,r));",
-		" vec3 warmW=vec3(1.,.95,.86);",
-		" vec3 armCol=mix(mix(warmW,vec3(.56,.74,1.),smoothstep(.18,.45,r)),vec3(.34,.5,1.),smoothstep(.55,.95,r));",   // deep blue dominates
-		" vec3 col=coreCol*(bulge+bar*.7)+mix(cream,warmW,smoothstep(.1,.4,r))*lens+armCol*(disk+arms)",
-		"  +vec3(1.,.42,.64)*hii*1.6+vec3(.66,.86,1.)*pow(kn,1.5)*1.8+vec3(.3,.52,1.)*(cloudB*.9+lightT*.5)*(.3+clumpy)*(.55+.6*vn(q*55.+uSeed))+deep*halo;",
-		// myriad unresolved stars, densest where the light is; a few glow red-orange
-		" float dens=clamp(arms*1.4+lens*.35+disk*1.2+cloudB,0.,1.6)*(1.-smoothstep(.95,1.15,r));",
-		" vec2 sg=uv*(2048./2.6),c1=floor(sg),f1=fract(sg)-.5-(vec2(hash(c1+7.7),hash(c1+1.9))-.5)*.6;",
-		" float h1=hash(c1+uSeed);",
-		" float st=step(1.-dens*.2,h1)*exp(-dot(f1,f1)*20.)*(.45+h1);",
-		" vec2 sg2=sg/2.3,c2=floor(sg2),f2=fract(sg2)-.5-(vec2(hash(c2+4.4),hash(c2+8.1))-.5)*.6;",
-		" float h2=hash(c2+uSeed+1.);",
-		" float st2=step(1.-dens*.12,h2)*exp(-dot(f2,f2)*22.)*(.5+h2);",
-		" vec2 sg3=sg/1.3,c3=floor(sg3),f3=fract(sg3)-.5-(vec2(hash(c3+2.2),hash(c3+6.6))-.5)*.6;",
-		" float bh=hash(c3+9.9),bst=step(1.-E0*.22,hash(c3+uSeed+5.))*exp(-dot(f3,f3)*12.)*(.5+bh*.5);",
-		" float wh=hash(c1+3.);",
-		" col+=(wh>.95?vec3(1.,.55,.25):wh>.8?vec3(1.,.9,.7):vec3(.8,.88,1.))*(st*.32+st2*.7);",
-		// dust absorbs, reddening what it covers
-		// dense cores go dark brown, thin edges glow rusty orange
-		// depth: the dust lies inside the disc, so the light in front of it (more of it near
-		// the thick bulge) is not absorbed; dust there looks soft and embedded
-		" float dk=min(dust,.95),ff=.14+.34*exp(-r/.2);",
-		// the dust is particles: brown grains with a few deep maroon ones, a faint maroon
-		// glow around the thicker dust, and bright stars mixed in among the grains
-		" vec3 absC=mix(vec3(.6,.84,.97),vec3(.74,.93,.86),maroon);",            // brown grains, a few deep maroon ones
-		" col=col*ff+col*(1.-ff)*(1.-shade*vec3(.24,.27,.24))*(1.-pow(dk,.7)*absC);",
-		" col+=mix(vec3(.34,.15,.035),vec3(.16,.035,.045),maroon)*dk*(1.-dk)*1.8*(lens+disk*.8)*(1.-ff);",
-		" col+=vec3(.035,.006,.02)*shade*(lens+disk*.8)*(1.-ff);",
-		" col+=(bh>.66?vec3(1.,.9,.62):bh>.33?vec3(.62,.76,1.):vec3(.95,.96,1.))*bst*.9;",
-		// high contrast and rich colour, like the Hubble rendering
-		" col=pow(1.-exp(-col*1.35),vec3(1.18));",
-		" float L=dot(col,vec3(.3,.5,.2));",
-		" col=clamp(L+(col-L)*1.3,0.,1.);",
-		" gl_FragColor=vec4(col,1.);",
-		"}"
-	].join("\n");
 
 	// (b) every frame: turn, tilt, breathe, sparkle, over a starry sky
 	var SHOW = PRECISION + [
 		"uniform vec2 uRes;uniform float uPx;uniform vec2 uCenter;uniform vec2 uCenterRest;uniform float uScale;uniform float uTime;",
 		"uniform float uAngle,uBreath,uBright,uReveal,uTilt,uInc,uExt;uniform sampler2D uTex;",
-		"uniform sampler2D uDisp;uniform vec2 uDispUV;uniform float uDispMax;",
+		"uniform sampler2D uDisp;uniform vec2 uDispUV;uniform float uDispMax;uniform float uUvK;",
 		"float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}",
 		// value noise (declared after hash, which it uses)
 		"float vn(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);",
@@ -313,8 +156,14 @@
 		" vec2 p=vec2(c*q.x-s*q.y,s*q.x+c*q.y);",
 		" float sq=.045*sin(2.*uAngle);",
 		" p*=vec2(1.+sq,1.-sq);",
-		" vec3 g=texture2D(uTex,.5+p/(2.*uExt)).rgb;",
-		" float m=(1.-smoothstep(1.05,1.24,r))*uReveal;",
+		// back into the photo's own tilted frame: the disc turns in its plane and is then
+		// seen exactly as Hubble saw it (at angle 0 this is the photo itself)
+		" vec2 pp=vec2(p.x,p.y*uInc),dph=vec2(ct*pp.x+sn*pp.y,-sn*pp.x+ct*pp.y);",
+		" vec3 g=texture2D(uTex,.5+dph*uUvK).rgb;",
+		// grade: a little more colour and contrast so the deep blues stay rich over the sky
+		" float g0=dot(g,vec3(.3,.5,.2));",
+		" g=pow(clamp(mix(vec3(g0),g,1.18),0.,1.),vec3(1.06));",
+		" float m=uReveal;",
 		" float lum=dot(g,vec3(.3,.5,.2));",
 		// white-gold glints riding on the bright parts of the arms (they turn with the galaxy)
 		" vec3 glint=starLayer(p*uScale+500.,5.,.16,1.3,1.2)*smoothstep(.25,.6,lum);",
@@ -339,7 +188,7 @@
 		"}"
 	].join("\n");
 
-	var gl = null, showProg = null, genProg = null, U = {}, tex = null;
+	var gl = null, showProg = null, U = {}, tex = null;
 	var galaxyReady = false, revealAt = -1;
 	var GL_SCALE = 1;      // css-pixel resolution; the per-pixel work is light now
 
@@ -372,15 +221,14 @@
 		} catch (e){ gl = null; }
 		if (!gl) return false;
 		showProg = program(SHOW);
-		genProg = program(GEN);
-		if (!showProg || !genProg){ gl = null; return false; }
+		if (!showProg){ gl = null; return false; }
 		var buf = gl.createBuffer();
 		gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 		gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 		gl.enableVertexAttribArray(0);
 		gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 		gl.useProgram(showProg);
-		["uRes", "uPx", "uCenter", "uCenterRest", "uScale", "uTime", "uAngle", "uBreath", "uBright", "uReveal", "uTilt", "uInc", "uExt", "uTex", "uDisp", "uDispUV", "uDispMax"]
+		["uRes", "uPx", "uCenter", "uCenterRest", "uScale", "uTime", "uAngle", "uBreath", "uBright", "uReveal", "uTilt", "uInc", "uExt", "uTex", "uDisp", "uDispUV", "uDispMax", "uUvK"]
 			.forEach(function(n){ U[n] = gl.getUniformLocation(showProg, n); });
 		gl.uniform1i(U.uTex, 0);
 		gl.uniform1i(U.uDisp, 1);
@@ -395,58 +243,32 @@
 		return true;
 	}
 
-	// Paint the face-on portrait once into a mipmapped texture. The portrait shader is heavy
-	// (dust particles, noise layers), so it is drawn in horizontal strips, one per frame,
-	// to keep the page responsive even on slow GPUs. done(ok) is called at the end.
-	function generateGalaxy(done){
-		var maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048;
-		var N = (W < 700 || maxTex < 2048) ? 1024 : 2048;
-		var STRIPS = N / 128;   // 16 strips at 2048², 8 at 1024²
-		tex = gl.createTexture();
-		gl.bindTexture(gl.TEXTURE_2D, tex);
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-		var fb = gl.createFramebuffer();
-		gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-		gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-		var complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
-		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-		if (!complete){
-			if (window.console) console.warn("galaxy: cannot render to texture");
-			done(false);
-			return;
-		}
-		gl.useProgram(genProg);
-		gl.uniform1f(gl.getUniformLocation(genProg, "uN"), N);
-		gl.uniform1f(gl.getUniformLocation(genProg, "uSeed"), G.SEED);
-		gl.uniform1f(gl.getUniformLocation(genProg, "uExt"), G.EXT);
-		gl.useProgram(showProg);
-
-		var k = 0;
-		function strip(){
-			gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-			gl.viewport(0, 0, N, N);
-			gl.useProgram(genProg);
-			gl.enable(gl.SCISSOR_TEST);
-			gl.scissor(0, Math.floor(k * N / STRIPS), N, Math.ceil(N / STRIPS));
-			gl.drawArrays(gl.TRIANGLES, 0, 3);
-			gl.disable(gl.SCISSOR_TEST);
-			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			gl.useProgram(showProg);
-			gl.viewport(0, 0, galaxyCanvas.width, galaxyCanvas.height);
-			if (++k < STRIPS){ requestAnimationFrame(strip); return; }
-			gl.deleteFramebuffer(fb);
-			// mipmaps keep the fine detail from shimmering as it turns
+	// The galaxy's particles: every pixel of the Hubble image of NGC 6956 is a particle.
+	// Offline, the background sky was subtracted, everything outside the galaxy's body
+	// (field stars, the dark sky) was removed to black, and the bright foreground stars
+	// that sit on it were painted out, so only the galaxy's own light remains. 1024² is a
+	// power of two, so it gets mipmaps and does not shimmer as it turns.
+	function loadGalaxy(done){
+		var img = new Image();
+		img.onload = function(){
+			tex = gl.createTexture();
+			gl.activeTexture(gl.TEXTURE0);
 			gl.bindTexture(gl.TEXTURE_2D, tex);
+			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 			gl.generateMipmap(gl.TEXTURE_2D);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
 			done(true);
-		}
-		requestAnimationFrame(strip);
+		};
+		img.onerror = function(){
+			if (window.console) console.warn("galaxy: could not load", G.SRC);
+			done(false);
+		};
+		img.src = G.SRC;
 	}
+
 
 
 	function sizeGalaxy(){
@@ -481,6 +303,7 @@
 		gl.uniform1f(U.uTilt, G.TILT);
 		gl.uniform1f(U.uInc, G.INC);
 		gl.uniform1f(U.uExt, G.EXT);
+		gl.uniform1f(U.uUvK, G.UV_PER_RADIUS);
 		uploadDisp();
 		gl.drawArrays(gl.TRIANGLES, 0, 3);
 	}
@@ -1002,18 +825,18 @@
 	clock = 20;   // start with the flow already in motion
 	resize(true);
 
-	// Paint the galaxy portrait just after the first frame, then let it fade in
-	setTimeout(function(){
-		// if the GPU cannot render to a texture, the sky and stars still show
-		if (!gl){ renderStill(); return; }
-		generateGalaxy(function(ok){
+	// Load the galaxy's particles (the Hubble pixels with the background removed), then fade in
+	if (!gl){
+		renderStill();
+	} else {
+		loadGalaxy(function(ok){
 			if (ok){
 				galaxyReady = true;
 				revealAt = clock;
 			}
 			if (reduceMotion) renderStill();
 		});
-	}, 60);
+	}
 
 	if (reduceMotion){
 		renderStill();
