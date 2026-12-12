@@ -163,6 +163,15 @@
 		// grade: a little more colour and contrast so the deep blues stay rich over the sky
 		" float g0=dot(g,vec3(.3,.5,.2));",
 		" g=pow(clamp(mix(vec3(g0),g,1.18),0.,1.),vec3(1.06));",
+		// deepen the blues only where the galaxy is already blue (young arms, star clouds) and
+		// not near-white: richer, deeper ultramarine; the warm core and the dust keep their colour
+		" float lg=dot(g,vec3(.3,.5,.2)),bl=smoothstep(.05,.16,g.b-max(g.r,g.g*.92))*(1.-smoothstep(.55,.8,lg));",
+		" g=mix(g,pow(g,vec3(1.15))*vec3(.86,.97,1.2),bl);",
+		// a blue glow around the galaxy: its own light, blurred through the mipmaps, shown only
+		// where the galaxy itself is faint (the rim and the space just beyond it)
+		" vec2 guv=.5+dph*uUvK;",
+		" float hl=dot(texture2D(uTex,guv,4.).rgb,vec3(.3,.5,.2))*.6+dot(texture2D(uTex,guv,6.5).rgb,vec3(.3,.5,.2))*1.1;",
+		" vec3 halo=vec3(.12,.26,.9)*hl*.45*(1.-smoothstep(.04,.3,lg));",
 		" float m=uReveal;",
 		" float lum=dot(g,vec3(.3,.5,.2));",
 		// white-gold glints riding on the bright parts of the arms (they turn with the galaxy)
@@ -180,7 +189,7 @@
 		" float clane=exp(-pow((cd.y+cd.x*.4)*3.,2.))*(1.-smoothstep(0.,1.6,ccr));",
 		" float ctail=exp(-length((cd-vec2(.15,1.8))*vec2(1.6,.9))*1.4)*.14*smoothstep(-.3,1.5,cd.y);",
 		" vec3 compC=(vec3(1.,.78,.5)*comp*(1.-clane*.65)+vec3(.5,.62,1.)*ctail)*uReveal;",
-		" vec3 gal=clamp((g*uBright+glint)*m+compC,0.,1.);",
+		" vec3 gal=clamp((g*uBright+glint+halo)*m+compC,0.,1.);",
 		// screen blend: the galaxy's light adds onto the deep blue sky
 		" vec3 col=1.-(1.-clamp(sky,0.,1.))*(1.-gal);",
 		" col+=(hash(gl_FragCoord.xy+fract(uTime))-.5)/255.;",
